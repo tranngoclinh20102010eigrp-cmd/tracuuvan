@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="vi" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Question Lookup – Tra cứu câu hỏi thông minh</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    body { transition: background-color 0.2s ease, color 0.2s ease; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen font-sans antialiased">
+
+  <!-- 1. Thanh tiêu đề -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center shadow-sm select-none">
+          SQL
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">Smart Question Lookup</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Tra cứu câu hỏi &amp; đáp án chính xác cao (IndexedDB v2)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="dbCountBadge" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800">
+          0 câu hỏi
+        </span>
+        <button id="themeToggleBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer">
+          Chế độ Tối
+        </button>
+        <button id="resetSeedBtn" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-amber-950/40 dark:hover:text-amber-300 transition cursor-pointer">
+          Nạp lại 120 câu gốc
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- 2. Khu vực tìm kiếm chính -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <label for="searchInput" class="text-sm sm:text-base font-semibold">
+          Nhập hoặc dán câu hỏi cần tra cứu
+        </label>
+        <span id="searchMeta" class="text-xs text-slate-500 dark:text-slate-400"></span>
+      </div>
+
+      <textarea id="searchInput" rows="3"
+        placeholder="Ví dụ: Câu mở đầu “Súng giặc đất rền; / Lòng dân trời tỏ.” trong “Văn tế nghĩa sĩ Cần Giuộc” mang ý nghĩa khái quát gì?"
+        class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition resize-y"></textarea>
+
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-xs text-slate-500 dark:text-slate-400">
+          Ưu tiên số câu &amp; trích dẫn, hỗ trợ thiếu từ, sai chính tả nhẹ, bỏ dấu câu. Nhấn <strong>Enter</strong> để tìm.
+        </p>
+        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+          <select id="searchSubjectFilter" aria-label="Lọc môn học"
+            class="px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Tất cả môn học</option>
+          </select>
+          <button id="clearSearchBtn" type="button"
+            class="px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+            Xóa
+          </button>
+          <button id="searchBtn" type="button"
+            class="px-5 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition cursor-pointer">
+            Tìm kiếm
+          </button>
+        </div>
+      </div>
+
+      <!-- Thử nhanh -->
+      <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-slate-500 dark:text-slate-400 font-medium">Thử nhanh:</span>
+        <button type="button" class="quick-sample px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
+          Câu 1
+        </button>
+        <button type="button" class="quick-sample px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
+          Câu 62
+        </button>
+        <button type="button" class="quick-sample px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
+          Câu 72
+        </button>
+        <button type="button" class="quick-sample px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
+          Câu mở đầu “Súng giặc đất rền; / Lòng dân trời tỏ.” trong “Văn tế nghĩa sĩ Cần Giuộc” mang ý nghĩa khái quát gì?
+        </button>
+        <button type="button" class="quick-sample px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
+          Câu 120
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. Khu vực kết quả -->
+    <section aria-live="polite" class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base font-bold">Kết quả tra cứu</h2>
+        <span id="matchScoreBadge" class="hidden px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"></span>
+      </div>
+
+      <div id="resultContainer" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 text-center text-slate-500 dark:text-slate-400">
+        Nhập câu hỏi ở trên và nhấn <strong>Enter</strong> hoặc <strong>Tìm kiếm</strong> để xem đáp án.
+      </div>
+
+      <div id="alternativesContainer" class="hidden space-y-2"></div>
+    </section>
+
+    <!-- 4. Khu vực quản lý -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 mb-5" role="tablist">
+        <button type="button" data-tab="bank"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 transition cursor-pointer">
+          Ngân hàng câu hỏi
+        </button>
+        <button type="button" data-tab="import"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+          Nhập dữ liệu hàng loạt
+        </button>
+        <button type="button" data-tab="history"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+          Lịch sử tìm kiếm
+        </button>
+      </div>
+
+      <!-- Tab 1: Ngân hàng câu hỏi -->
+      <div id="tab-bank" class="tab-panel space-y-4">
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="bankFilterInput" type="text" placeholder="Tìm nhanh trong ngân hàng câu hỏi..."
+            class="flex-1 min-w-[200px] px-3.5 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <select id="bankSubjectFilter"
+            class="px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <option value="">Tất cả môn/chủ đề</option>
+          </select>
+          <button id="openAddModalBtn" type="button"
+            class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer">
+            + Thêm câu hỏi
+          </button>
+          <button id="exportJsonBtn" type="button"
+            class="px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer">
+            Xuất JSON
+          </button>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs uppercase">
+              <tr>
+                <th class="px-4 py-3 w-32">Môn / Chủ đề</th>
+                <th class="px-4 py-3">Câu hỏi</th>
+                <th class="px-4 py-3">Đáp án</th>
+                <th class="px-4 py-3 w-32 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="bankTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: Nhập dữ liệu hàng loạt -->
+      <div id="tab-import" class="tab-panel hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+            <h3 class="font-semibold text-sm">Nhập từ file (.xlsx, .csv, .docx, .json, .txt)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Excel/CSV: cột <code class="px-1 rounded bg-slate-200 dark:bg-slate-700">question</code>,
+              <code class="px-1 rounded bg-slate-200 dark:bg-slate-700">answer</code> (tùy chọn:
+              <code class="px-1 rounded bg-slate-200 dark:bg-slate-700">subject</code>,
+              <code class="px-1 rounded bg-slate-200 dark:bg-slate-700">explanation</code>).
+            </p>
+            <input id="fileImportInput" type="file" accept=".csv,.xlsx,.xls,.docx,.json,.txt"
+              class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+            <div>
+              <label for="importSubjectInput" class="block text-xs font-medium mb-1">Môn học mặc định</label>
+              <input id="importSubjectInput" type="text" value="Ngữ Văn"
+                class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            </div>
+            <button id="runFileImportBtn" type="button"
+              class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer">
+              Phân tích &amp; Nhập file
+            </button>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+            <h3 class="font-semibold text-sm">Dán danh sách câu hỏi &amp; đáp án</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Hỗ trợ dạng <code>Câu 1: ...</code> / <code>Đáp án: ...</code> (cách nhau bằng dòng trống) hoặc <code>Câu hỏi | Đáp án</code>.
+            </p>
+            <textarea id="pasteImportInput" rows="5"
+              placeholder="Câu 1: Thủ đô của Việt Nam là gì?&#10;Đáp án: Hà Nội&#10;&#10;Câu 2: 2 + 2 bằng mấy?&#10;Đáp án: 4"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"></textarea>
+            <button id="runPasteImportBtn" type="button"
+              class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer">
+              Nhập từ nội dung dán
+            </button>
+          </div>
+        </div>
+        <div id="importReport" class="hidden p-4 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"></div>
+      </div>
+
+      <!-- Tab 3: Lịch sử tìm kiếm -->
+      <div id="tab-history" class="tab-panel hidden space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-slate-500 dark:text-slate-400">Nhấn vào bất kỳ câu hỏi nào để tra cứu lại.</span>
+          <button id="clearHistoryBtn" type="button"
+            class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition cursor-pointer">
+            Xóa toàn bộ lịch sử
+          </button>
+        </div>
+        <ul id="historyList" class="space-y-2"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Thêm / Sửa câu hỏi -->
+  <dialog id="questionModal" class="rounded-2xl p-0 bg-transparent max-w-lg w-[92%]">
+    <form id="questionForm" method="dialog"
+      class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 sm:p-6 space-y-3 shadow-xl">
+      <h3 id="modalTitle" class="text-base font-bold">Thêm câu hỏi mới</h3>
+      <input type="hidden" id="editQuestionId" />
+      <div>
+        <label for="qSubject" class="block text-xs font-medium mb-1">Môn học / Chủ đề</label>
+        <input id="qSubject" type="text" required value="Ngữ Văn"
+          class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+      </div>
+      <div>
+        <label for="qText" class="block text-xs font-medium mb-1">Câu hỏi</label>
+        <textarea id="qText" rows="3" required
+          class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+      </div>
+      <div>
+        <label for="qAnswer" class="block text-xs font-medium mb-1">Đáp án</label>
+        <textarea id="qAnswer" rows="3" required
+          class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+      </div>
+      <div>
+        <label for="qExplanation" class="block text-xs font-medium mb-1">Giải thích (tùy chọn)</label>
+        <textarea id="qExplanation" rows="2"
+          class="w-full px-3 py-2 rounded-lg text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelModalBtn" type="button"
+          class="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          Hủy
+        </button>
+        <button type="submit"
+          class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer">
+          Lưu
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal xác nhận -->
+  <dialog id="confirmModal" class="rounded-2xl p-0 bg-transparent max-w-sm w-[92%]">
+    <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4 shadow-xl">
+      <h3 class="text-base font-bold">Xác nhận thao tác</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 dark:text-slate-300"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" type="button"
+          class="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          Hủy
+        </button>
+        <button id="confirmOkBtn" type="button"
+          class="px-4 py-2 rounded-lg text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">
+          Đồng ý
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="hidden fixed right-5 bottom-5 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 text-sm font-semibold shadow-lg fade-in"></div>
+
+  <script>
+    const DB_NAME = 'SmartQuestionLookupDB';
+    const DB_VERSION = 2;
+    const SEED_VERSION = 'ngu-van-120-v2';
+
+    const SEED_LETTERS = [
+      'B','A','A','D','A','B','C','B','A','B','C','A','C','B','B','A','D','A','C','B',
+      'D','B','A','C','B','C','B','C','D','A','B','B','A','A','A','A','A','A','C','B',
+      'D','C','C','D','D','A','A','C','D','A','D','A','C','C','B','B','A','C','B','A',
+      'D','A','C','D','B','B','C','A','A','C','D','A','A','A','D','A','B','D','A','B',
+      'A','C','B','C','A','B','D','C','B','C','B','D','D','B','A','D','C','B','B','C',
+      'A','A','B','D','D','A','C','C','B','A','B','A','A','B','C','B','A','B','A','A'
+    ];
+
+    const SEED_QUESTIONS_RAW = [
+      [1, "Khi ngồi trong “ngôi nhà số 1” của anh Nguyễn Hoàng Phúc ở ấp Mũi, xã Đất Mũi, tác giả đã ghi lại chi tiết đời sống thực nào của người dân nơi đây?", "Cảnh các chị, các em ngồi lột ghẹ lấy thịt nói cười rộn ràng và công việc mưu sinh nơi vựa ghẹ"],
+      [2, "Để nhận biết mình có đang làm “đúng việc” hay không, tác giả Giản Tư Trung gợi ý mỗi người nên bắt đầu bằng hai câu hỏi nào?", "Mình có đang hiểu đúng và làm tốt sứ mệnh của nghề/của việc không? Việc mà mình chọn làm có đúng với con người của mình không?"],
+      [3, "Câu thơ mở đầu “Vũ trụ nội mạc phi phận sự” trong “Bài ca ngất ngưởng” thể hiện quan niệm sống nào của nhà Nho Nguyễn Công Trứ?", "Ý thức trách nhiệm lớn lao, coi mọi việc trong trời đất đều là bổn phận của kẻ làm trai nhập thế"],
+      [4, "Khúc quanh đột ngột của sông Hương ở góc thị trấn Bao Vinh để gặp lại thành phố lần cuối trước khi ra biển được tác giả liên tưởng tới hình ảnh nào?", "Nàng Kiều trong đêm tình tự chí tình trở lại tìm Kim Trọng để nói một lời thề"],
+      [5, "Văn bản “Ai đã đặt tên cho dòng sông?” của Hoàng Phủ Ngọc Tường được xếp vào tiểu loại nào?", "Tuỳ bút"],
+      [6, "Truyện Kiều của Nguyễn Du tiếp thu đề tài, cốt truyện từ tác phẩm nào?", "Kim Vân Kiều truyện của Thanh Tâm Tài Nhân (Trung Quốc)"],
+      [7, "Phương pháp giải thích nghĩa của từ bằng cách “làm rõ nghĩa từng yếu tố trong từ được giải thích, sau đó, nêu nghĩa chung của từ” thường KHÔNG áp dụng cho trường hợp nào?", "Các từ ghép mang nghĩa biệt lập hoặc nghĩa thuật ngữ chuyên môn như “quân tử”, “tiểu nhân”, “kinh tế”, “du kích”"],
+      [8, "Bài thơ “Bài ca ngất ngưởng” của Nguyễn Công Trứ được sáng tác theo thể thơ nào?", "Thơ hát nói"],
+      [9, "Hai câu kết đoạn trích “Trao duyên”: “Cạn lời hồn dứt máu say, / Một hơi lặng ngắt đôi tay giá đồng.” thuộc lời của ai và miêu tả trạng thái nào?", "Lời người kể chuyện, miêu tả nỗi đau đớn tột cùng khiến Thuý Kiều ngất lịm"],
+      [10, "Sự kiện được xem là đánh dấu sự ra đời tiền thân của phong trào Pa-ra-lim-pích diễn ra vào năm nào và ở đâu?", "Năm 1948 tại bệnh viện Xtốc Men-đơ-vin (Stoke Mandeville), Anh"],
+      [11, "Nhân vật mở đầu cho bài viết “Pa-ra-lim-pích (Paralympic): Một lịch sử chữa lành những vết thương” của Huy Đăng là ai?", "Lút-vích Gất-mừn (Ludwig Guttmann) – bác sĩ người Đức gốc Do Thái"],
+      [12, "Tác giả văn bản “Trí thông minh nhân tạo” là ai và văn bản được trích từ cuốn sách nào?", "Ray Cơ-dơ-uên – Trích “Điểm kì dị đã cận kề”"],
+      [13, "Theo phần Tri thức bổ trợ cuối văn bản “Văn tế nghĩa sĩ Cần Giuộc”, cấu trúc nội dung của bài văn tế nói chung gồm ba phần nào?", "Tán – Thán – Ai"],
+      [14, "Văn bản “Ca nhạc ở Miệt Vườn” của nhà văn Sơn Nam được trích từ tác phẩm nào?", "Hương rừng Cà Mau"],
+      [15, "Ai là người đã đặt ra thuật ngữ “trí thông minh nhân tạo” (AI) vào năm 1956?", "Giôn Mác Cát-thi (John Mc Carthy)"],
+      [16, "Trong văn bản đọc phần Ôn tập học kì II – “Nhà thơ và thế giới” (trích “Diễn từ Nô-ben” của nữ thi sĩ Ba Lan Vi-xoáp-va Sim-bô-xca), từ khoá trung tâm thể hiện ý tưởng cốt lõi của toàn đoạn trích là cụm từ nào?", "“Tôi không biết”"],
+      [17, "Tác phẩm “Cà Mau quê xứ” của Trần Tuấn được trích từ tập sách nào?", "Uống cà phê trên đường của Vũ"],
+      [18, "Thái độ của An-be Anh-xtanh ở phần cuối văn bản khi nhìn nhận những biểu hiện suy tàn của thời đại (kĩ thuật lấn át, chế độ độc tài trỗi dậy) là gì?", "Tin tưởng vào tương lai tốt đẹp hơn, coi những bệnh tật hiện nay chỉ như “chứng cảm cúm của trẻ con” trong quá trình nhân loại vươn mình lên cao"],
+      [19, "So với văn bản truyền thống chỉ dùng ngôn ngữ, việc sử dụng kết hợp phương tiện phi ngôn ngữ trong văn bản thông tin mang lại hiệu quả nổi bật nào?", "Trực quan hoá thông tin quan trọng, giúp người đọc dễ nhận diện cấu trúc, nắm bắt nhanh dữ liệu và tăng sức hấp dẫn thẩm mĩ"],
+      [20, "Câu hỏi tu từ ở hai câu kết bài “Độc Tiểu Thanh kí”: “Bất tri tam bách dư niên hậu, / Thiên hạ hà nhân khắp Tố Như?” bộc lộ nỗi niềm gì sâu kín của tác giả?", "Nỗi cô đơn thẳm sâu và niềm khao khát được hậu thế tri âm, đồng cảm"],
+      [21, "Khi viết bài thuyết minh về một sự vật, hiện tượng trong đời sống xã hội, yếu tố nào KHÔNG phù hợp với mục đích chính của kiểu bài?", "Lạm dụng yếu tố biểu cảm, nghị luận và các biện pháp tu từ khiến người đọc hiểu sai hoặc lệch mục đích cung cấp thông tin khách quan"],
+      [22, "Trong đoạn trích “Ai đã đặt tên cho dòng sông?”, tác giả đã dẫn lời những nhà thơ nào để chứng minh sông Hương không bao giờ tự lặp lại mình trong cảm hứng nghệ sĩ?", "Tản Đà, Cao Bá Quát, Bà Huyện Thanh Quan, Tố Hữu"],
+      [23, "Biện pháp tu từ lặp cấu trúc có tác dụng chính là gì?", "Nhấn mạnh nội dung cần biểu đạt, tạo nhịp điệu và tăng tính nhạc cho lời văn"],
+      [24, "Trong câu “Ông Hy Văn tài bộ đã vào lồng”, hình ảnh ẩn dụ “vào lồng” mang hàm ý gì?", "Diễn tả tâm trạng tự ý thức của người tài năng phóng khoáng khi bước vào guồng máy quan trường, gánh vác phận sự cũng là tự trói buộc trong vòng công danh"],
+      [25, "Điểm chung cốt lõi của các thể/tiểu loại thuộc nhóm “kí” theo phần Tri thức ngữ văn Bài 7 là gì?", "Đều là tác phẩm văn xuôi phi hư cấu có khả năng dung hợp các phương thức tự sự, miêu tả, biểu cảm, nghị luận, thông tin..."],
+      [26, "Trong thời trung đại, văn học Việt Nam chịu ảnh hưởng giao thoa chủ yếu của hai nền văn hoá lớn nào?", "Trung Hoa và Ấn Độ"],
+      [27, "Vì sao các cô bảo mẫu và giáo viên ở trại trẻ mồ côi cố không nhắc đến từ “mẹ” khi có mặt những đứa trẻ?", "Vì nếu có ai bất ngờ nhắc đến từ “mẹ”, lập tức tất cả các em đều khóc oà, gào khóc không nguôi"],
+      [28, "Chi tiết sông Hương “đã đóng kín lại ở cửa rừng và ném chìa khoá trong những hang đá dưới chân núi Kim Phụng” gợi lên ý nghĩa gì?", "Sông Hương cất giấu sâu kín bản lĩnh gan dạ, tâm hồn tự do và mãnh liệt của mình khi bắt đầu hành trình về với thành phố"],
+      [29, "Theo An-be Anh-xtanh, một cộng đồng lành mạnh phải dựa trên sự kết hợp giữa hai yếu tố nào?", "Tính độc lập của các cá thể và sự liên kết bên trong của xã hội"],
+      [30, "Văn bản “Nữ phóng viên đầu tiên” là sáng tác của tác giả nào?", "Trần Nhật Vy"],
+      [31, "Vì sao sau khi chiến tranh kết thúc, nhân vật “tôi” xây lại ngôi chùa hoang nhưng không đặt tượng và chuông mõ mà chỉ thờ bài thơ của anh bạn đã mất?", "Vì anh nhận ra “Phật đã ở đâu trong tôi ngay từ đêm tôi sống trong chùa hoang” và bài thơ ấy chính là biểu tượng thiêng liêng của tình người, sự cứu rỗi vượt lên ranh giới kẻ thù"],
+      [32, "Kì Pa-ra-lim-pích đầu tiên mang tên gọi chính thức diễn ra năm 1960 ở Rôm (Rome) có quy mô như thế nào?", "400 vận động viên đến từ 23 quốc gia tham dự"],
+      [33, "Câu kết “Không có khói, mà sao bước chân lên tàu rời Mũi, mắt tôi chợt cay nhoè.” trong “Cà Mau quê xứ” bộc lộ điều gì?", "Tình cảm lưu luyến, xúc động sâu sắc của tác giả trước vẻ đẹp thiên nhiên và tình người chân chất, nồng hậu nơi Đất Mũi"],
+      [34, "Khi rời chốn quan trường về quê hưu trí (“Đô môn giải tổ chi niên”), phong cách sống “ngất ngưỡng” của Nguyễn Công Trứ được thể hiện qua chi tiết độc đáo nào?", "Cưỡi bò vàng đeo đạc ngựa, lên chùa mang theo gươm cung và một đôi cô hầu đến mức “Bụt cũng nực cười”"],
+      [35, "Khi viết văn bản nghị luận về một tác phẩm nghệ thuật (như bài viết tham khảo về bức tranh “Mùa thu. Pu-skin” của hoạ sĩ V. E. Páp-cốp), yêu cầu quan trọng nhất để tránh biến bài viết thành văn bản thông tin đơn thuần là gì?", "Triển khai hệ thống luận điểm, lí lẽ và bằng chứng cụ thể để phân tích, đánh giá giá trị nội dung, nghệ thuật và bộc lộ sự rung động, đồng cảm trước tác phẩm"],
+      [36, "Khi được hỏi ra Mũi Cà Mau để làm gì, tác giả trả lời “Đi chơi” với lí do thú vị nào?", "Để đánh lừa “ổ cứng xúc cảm” và “bộ xi đi võng mạc”, khơi dậy cảm nhận tươi mới, nguyên sơ cho lần đầu đặt chân tới Đất Mũi"],
+      [37, "“Nữ phóng viên đầu tiên” được nhắc đến trong văn bản cùng tên là ai?", "Sương Nguyệt Anh"],
+      [38, "Để viết một văn bản thuyết minh về một tác phẩm văn học đạt yêu cầu, người viết cần chú ý điều gì?", "Cung cấp thông tin chính xác, khách quan về tác giả, hoàn cảnh sáng tác, thể loại, nội dung, nghệ thuật, vị trí tác phẩm và có thể lồng ghép hợp lí các yếu tố bổ trợ (miêu tả, tự sự, biểu cảm, nghị luận)"],
+      [39, "Bối cảnh diễn ra câu chuyện trong văn bản “Cây diêm cuối cùng” của Cao Huy Thuần là ở đâu?", "Trong một ngôi chùa đá hoang vắng trên đỉnh núi cao dãy Hy Mã Lạp Sơn giữa cơn bão tuyết"],
+      [40, "Trong đoạn trích “Chí khí anh hùng” (trích Truyện Kiều), nhân vật Từ Hải hiện lên với hình tượng tiêu biểu nào?", "Bậc trượng phu có chí lớn bốn phương, coi thường những ràng buộc thông thường để lập sự nghiệp phi thường"],
+      [41, "Trong Thực hành tiếng Việt Bài 8, khái niệm “Infographic” (đồ hoạ thông tin) được hiểu chính xác là gì?", "Văn bản đa phương thức được thiết kế dưới dạng một bức đồ họa có sự kết hợp giữa ngôn ngữ với hình ảnh, biểu đồ, số liệu... nhằm truyền đạt thông tin ngắn gọn, trực quan, sinh động"],
+      [42, "Khi chảy qua vùng đồi núi Tây Nam thành phố Huế (qua các đồi Vọng Cảnh, Tam Thai, Lưu Bảo), sắc nước sông Hương biến đổi như thế nào?", "Xanh thẳm buổi sáng và đen sẫm buổi chiều"],
+      [43, "Ý nghĩa sâu sắc nhất của câu văn kết thúc văn bản “Tôi đã năm mươi mốt tuổi, tôi có hai con. Và tôi vẫn còn muốn mẹ.” là gì?", "Nỗi mất mát không thể bù đắp và khát khao tình mẫu tử cháy bỏng, dai dẳng suốt cả cuộc đời của đứa trẻ mồ côi vì chiến tranh"],
+      [44, "Theo sơ đồ trong văn bản “Trí thông minh nhân tạo”, mốc thời gian năm 2011 gắn với sự kiện nổi bật nào?", "Oát-xơn (Watson), cỗ máy tính của IBM, chiến thắng chương trình truyền hình Mỹ Gieo-pơ-đi! (Jeopardy!)"],
+      [45, "Trong cặp câu thơ trích Truyện Kiều: “Người quốc sắc kẻ thiên tài, / Tình trong như đã mặt ngoài còn e.”, biện pháp tu từ có tác dụng gì?", "Nhấn mạnh vẻ đẹp tương xứng hoàn hảo giữa Kim và Kiều, đồng thời diễn tả tinh tế trạng thái tâm lí thẹn thùng, e ấp buổi đầu gặp gỡ"],
+      [46, "Việc tác giả Huy Đăng mở đầu văn bản “Pa-ra-lim-pích...” bằng câu chuyện của Gia-cô Van Gát rồi mới ngược dòng lịch sử về năm 1948 có tác dụng gì?", "Tạo điểm nhấn sinh động, giàu tính thời sự và cảm xúc từ nhân vật thực tế ở Tô-ky-ô 2020, lôi cuốn người đọc tìm hiểu cội nguồn lịch sử của phong trào"],
+      [47, "Theo Vi-xoáp-va Sim-bô-xca trong “Nhà thơ và thế giới”, việc nhà thơ luôn tự nhủ “tôi không biết” và cảm thấy băn khoăn ngay khi vừa đặt xong dấu chấm cuối tác phẩm có ý nghĩa gì?", "Là động lực thôi thúc người nghệ sĩ không ngừng hoài nghi sự tự mãn, liên tục tìm tòi, thử nghiệm và sáng tạo bền bỉ để làm nên “sự nghiệp sáng tác”"],
+      [48, "Cụm từ “của chung” trong câu “Duyên này thì giữ vật này của chung” bộc lộ điều gì trong tâm lí của Thuý Kiều?", "Sự giằng xé nội tâm: lí trí muốn trao hết nhưng tình cảm vẫn luyến tiếc, không nỡ chia lìa kỉ vật tình yêu"],
+      [49, "Tổ chức Giáo dục, Khoa học và Văn hoá Liên hợp quốc (UNESCO) vinh danh Nguyễn Du là Danh nhân văn hoá của nhân loại vào thời gian nào?", "Tháng 10 năm 2013"],
+      [50, "Điểm sáng tạo đặc sắc của Nguyễn Du ở phần kết thúc Truyện Kiều so với mô hình truyện thơ Nôm truyền thống là gì?", "Sau cuộc đoàn tụ, các nhân vật chính đều không có hạnh phúc trọn vẹn; “duyên đôi lứa” thành “duyên bạn bầy”"],
+      [51, "Khi cha mẹ qua đời, Nguyễn Du được ai nuôi nấng?", "Người anh cùng cha khác mẹ là Nguyễn Khản"],
+      [52, "Nguyên tắc cơ bản của sự giao lưu và sáng tạo trong văn học trung đại Việt Nam là gì?", "Lựa chọn tinh hoa, chủ động “Việt hoá” các yếu tố ngoại lai cho phù hợp với bản sắc dân tộc"],
+      [53, "Trong văn bản “Nữ phóng viên đầu tiên”, tác giả đã trích dẫn nhận xét của ai để ghi nhận cuộc diễn thuyết lịch sử ngày 26/7/1933 của bà Kiêm tại Hội Khuyến học Sài Gòn?", "Hoài Thanh – Hoài Chân trong “Thi nhân Việt Nam”"],
+      [54, "Mối liên hệ giữa nhan đề “Một lịch sử chữa lành những vết thương” và bối cảnh kết thúc bài viết (tháng 9/2021) là gì?", "Khẳng định sức mạnh kì diệu của thể thao trong việc xoa dịu nỗi đau chiến tranh, khiếm khuyết cơ thể và truyền cảm hứng phục hồi cho nhân loại đang trải qua đại dịch kéo dài"],
+      [55, "Văn bản “Cộng đồng và cá thể” của An-be Anh-xtanh (Albert Einstein) được trích từ cuốn sách nào?", "Thế giới như tôi thấy"],
+      [56, "So sánh giữa tuỳ bút và tản văn, nhận định nào sau đây là chính xác?", "Tuỳ bút có tính tự do cao, nghiêng hẳn về tính trữ tình với điểm tựa là cái tôi tác giả; tản văn dùng đồng thời tự sự và trữ tình nhưng việc triển khai liên hệ, suy tưởng được tiết chế hơn so với tuỳ bút"],
+      [57, "Trong văn bản văn học có nhiều chủ đề, việc xác định đâu là chủ đề chính, đâu là chủ đề phụ có đặc điểm gì?", "Không hoàn toàn phụ thuộc vào chủ ý của tác giả mà nhiều khi còn phụ thuộc vào sự tiếp nhận khác nhau của người đọc"],
+      [58, "Bốn mô hình tổ chức (trình bày) dữ liệu chính trong văn bản thông tin được giới thiệu ở Bài 8 gồm những mô hình nào?", "Trật tự thời gian, trật tự nhân quả, tầm quan trọng của vấn đề, quan hệ so sánh hoặc tương phản"],
+      [59, "Xuất thân của những nghĩa sĩ Cần Giuộc được Nguyễn Đình Chiểu khắc hoạ chân thực qua những hình ảnh nào?", "Xuất thân là những người nông dân nghèo khổ, “cui cút làm ăn”, “chỉ biết ruộng trâu, ở trong làng bộ”, quen việc cuốc cày cấy bừa"],
+      [60, "Những dấu hiệu nổi bật về mặt hình thức của văn bản thông tin thường bao gồm những yếu tố nào?", "Nhan đề, đề mục, sơ đồ, bảng biểu, chữ in nghiêng, chữ in đậm, các phương tiện phi ngôn ngữ"],
+      [61, "Nhận định nào đúng về mục đích, quan điểm của người viết trong văn bản thông tin?", "Văn bản thông tin có nội dung khách quan nhưng vẫn hướng tới mục đích nhất định và bộc lộ quan điểm, thái độ của người viết qua cách tiếp cận, lí giải chủ đề, giọng điệu, ngôn từ", "Văn bản thông tin ưu tiên tính khách quan nhưng mục đích và quan điểm của người viết vẫn bộc lộ qua cách chọn lọc dữ liệu, giọng điệu và từ ngữ."],
+      [62, "Nguyễn Đình Chiểu viết “Văn tế nghĩa sĩ Cần Giuộc” trong hoàn cảnh lịch sử nào?", "Sau trận nghĩa sĩ nông dân anh dũng tập kích đồn giặc Pháp ở Cần Giuộc đêm 16/12/1861 (khoảng gần 20 nghĩa sĩ hi sinh), tác giả viết theo uỷ thác của Tuần phủ Đỗ Quang để đọc tại lễ truy điệu", "Tác phẩm được viết theo lời ủy thác của Tuần phủ Đỗ Quang để truy điệu các nghĩa sĩ hi sinh trong trận tập kích đồn Pháp đêm 16/12/1861."],
+      [63, "Khi giáp mặt thành phố Huế ở Cồn Giã Viên và Cồn Hến, đường cong của sông Hương được tác giả cảm nhận như thế nào?", "Một đường cong thật nhẹ, mềm hẳn đi, như một tiếng \"vâng\" không nói ra của tình yêu", "Trong Ai đã đặt tên cho dòng sông?, đường cong của sông Hương khi gặp Huế mềm hẳn đi như một tiếng \"vâng\" không nói ra của tình yêu."],
+      [64, "Trong truyện kí (thuộc loại văn học phi hư cấu), yếu tố hư cấu thường được thể hiện qua phương diện nào?", "Cách người viết xử lí, tổ chức tư liệu, lựa chọn giọng điệu, ngôn ngữ trần thuật và hình dung, miêu tả tâm trạng nhân vật (một cách tiết chế)", "Truyện kí là thể loại phi hư cấu nên không bịa đặt sự kiện hay kết cục; yếu tố hư cấu nằm ở nghệ thuật tổ chức tư liệu và miêu tả tiết chế."],
+      [65, "Tư tưởng tiến bộ về nữ quyền được Nguyễn Thị Kiêm khẳng định tại Hội quán Khai Trí Tiến Đức (Hà Nội) tối ngày 08/9/1934 là gì?", "Đàn bà tân tiến biết đi theo trào lưu xã hội, \"xin ngang hàng với đàn ông, xin được đồng một phẩm giá làm người trong xã hội\"", "Diễn thuyết tại Hội quán Khai Trí Tiến Đức (08/9/1934) khẳng định tư tưởng bình đẳng phẩm giá của phụ nữ trong xã hội."],
+      [66, "Những kỉ vật nào được Thuý Kiều nhắc đến khi trao lại cho Thuý Vân?", "Chiếc vành, bức tờ mây, phím đàn, mảnh hương nguyền", "Các kỉ vật Kim – Kiều được nhắc đến trong đoạn trích Trao duyên (Truyện Kiều)."],
+      [67, "Sau khi thừa nhận sự phụ thuộc của cá thể vào cộng đồng, An-be Anh-xtanh đã “lật đi lật lại vấn đề” bằng luận điểm quan trọng nào?", "Tất cả tài sản vật chất, tinh thần và đạo đức mà chúng ta nhận từ cộng đồng đều được tạo dựng bởi những cá thể sáng tạo đơn lẻ", "Albert Einstein nhấn mạnh vai trò nền tảng của những cá nhân sáng tạo đối với mọi giá trị của cộng đồng."],
+      [68, "Chi tiết cuối văn bản “Nữ phóng viên đầu tiên” nhắc đến việc “hầu hết những ghi nhận về văn thơ giai đoạn 1930 – 1945 đều lãng quên bài!” gợi cho người đọc suy nghĩ gì?", "Sự tiếc nuối và trăn trở về sự thiếu công bằng của lịch sử văn học đối với những đóng góp tiên phong của một nữ trí thức tài năng", "Chi tiết cuối gợi sự xót xa trước độ trễ và sự thiếu công bằng của lịch sử tiếp nhận đối với cây bút nữ tiên phong."],
+      [69, "Trong văn bản thuyết minh tham khảo “Những dãy đảo xa nằm nghe biển hát” (Trương Quý), tác giả đã tổ chức thông tin về biển đảo Việt Nam theo trình tự nào?", "Trình tự không gian địa lí (từ miền Bắc đến miền Trung rồi vào miền Nam)", "Văn bản thuyết minh tham khảo của Trương Quý sắp xếp thông tin theo trục không gian địa lí Bắc – Trung – Nam."],
+      [70, "Hai câu thơ “Được mất dương dương người tái thượng, / Khen chê phơi phới ngọn đông phong.” thể hiện thái độ ứng xử nào của Nguyễn Công Trứ trước cuộc đời?", "Tâm thế điềm nhiên, tự tại trước chuyện được – mất, bỏ ngoài tai mọi lời khen chê thế tục như gió thoảng", "Khí phách ung dung, vượt lên thị phi \"được – mất\", \"khen – chê\" của Nguyễn Công Trứ."],
+      [71, "Hai câu thơ “Chị dù thịt nát xương mòn, / Ngậm cười chín suối hãy còn thơm lây.” thể hiện thái độ nào của Thuý Kiều khi thuyết phục Thuý Vân?", "Biết ơn sâu sắc và khẩn thiết mong em nhận lời thay mình nối duyên cùng Kim Trọng", "Thúy Kiều gửi gắm lời cảm ơn và mong Thúy Vân nhận lời nối duyên với Kim Trọng."],
+      [72, "Tên chữ (tự) và tên hiệu của đại thi hào Nguyễn Du lần lượt là gì?", "Tố Như và Hy Văn", "Lưu ý học thuật: Trên đề trắc nghiệm chọn A (Tố Như và Hy Văn), nhưng thực tế tên tự của Nguyễn Du là Tố Như và hiệu là Thanh Hiên (Hy Văn là hiệu của Nguyễn Trãi)."],
+      [73, "Hình ảnh “Gió mây bằng đã đến kì dặm khơi” ở cuối đoạn trích “Chí khí anh hùng” sử dụng điển cố nào để ngợi ca Từ Hải?", "Điển cố chim bằng (trong sách Nam Hoa kinh của Trang Tử) sải cánh bay cao, bay xa", "Điển cố chim bằng gợi khát vọng tung cánh bay cao, bay xa của người anh hùng Từ Hải."],
+      [74, "Chi tiết vận động viên khiếm thị Brét-ly Xnai-đơ nói “Khi không còn ánh sáng đôi mắt, mọi việc bạn làm đều trở nên khó khăn. Điều duy nhất tôi không bị cản trở là bơi lội” giúp người đọc cảm nhận được điều gì?", "Nghị lực phi thường, tinh thần lạc quan và khả năng thích nghi kì diệu giúp con người vượt qua khiếm khuyết, nỗi đau", "Câu nói làm nổi bật ý chí kiên cường, lạc quan và khả năng thích nghi vượt lên nghịch cảnh."],
+      [75, "Điểm khác biệt cơ bản về tác giả và cốt truyện giữa truyện thơ Nôm bình dân và truyện thơ Nôm bác học là gì?", "Truyện thơ Nôm bình dân phần lớn khuyết danh, cốt truyện lấy từ văn học dân gian hoặc đời sống thực tế; truyện thơ Nôm bác học hầu hết có tên tác giả, cốt truyện thường lấy từ văn học Trung Quốc hoặc mang tính tự thuật", "Phân biệt rõ ràng về tác giả và nguồn cốt truyện giữa hai mảng truyện thơ Nôm."],
+      [76, "Trong hai câu thực bài “Độc Tiểu Thanh kí”: “Chi phấn hữu thần liên tử hậu, / Văn chương vô mệnh luỵ phần dư.”, phép đối giữa “chi phấn” và “văn chương” nhằm nhấn mạnh bi kịch gì của nàng Tiểu Thanh?", "Bi kịch của người phụ nữ tài sắc: nhan sắc thì tàn phai nhưng vẫn chịu oan ức, văn chương tài hoa cũng bị vùi dập (đốt dở)", "Phép đối \"chi phấn\" – \"văn chương\" nhấn mạnh bi kịch kép về nhan sắc và tài hoa của nàng Tiểu Thanh."],
+      [77, "Những câu văn miêu tả trận đánh: “Ngoài cật có một manh áo vải... Trong tay cầm một ngọn tầm vông... Hoả mai đánh bằng rơm con cúi... Gươm đeo dùng bằng lưỡi dao phay...” cho thấy điều gì?", "Sự tương phản dữ dội giữa trang bị thô sơ, thiếu thốn của nghĩa quân với khí thế tiến công quả cảm, bất chấp hi sinh để bảo vệ quê hương", "Tương phản giữa vũ khí thô sơ và khí thế xung trận làm nổi bật tinh thần quả cảm của nghĩa quân Cần Giuộc."],
+      [78, "Hai câu: “Thà thác mà đặng câu địch khái, về theo tổ phụ cũng vinh; / Hơn còn mà chịu chữ đầu Tây, ở với man di rất khổ.” khẳng định lẽ sống cao đẹp nào của nghĩa sĩ Cần Giuộc?", "Thà hi sinh oanh liệt trong chiến đấu chống giặc để giữ trọn khí tiết, còn hơn sống nhục nhã làm nô lệ dưới ách đô hộ ngoại bang", "Khẳng định khí tiết \"thà thác mà đặng câu địch khái\" của nghĩa sĩ Cần Giuộc."],
+      [79, "Hình ảnh con ngựa già Mai-ca và hai con mèo đói trong văn bản “Và tôi vẫn muốn mẹ...” tô đậm hiện thực khốc liệt gì của chiến tranh?", "Nạn đói khủng khiếp nơi hậu phương khi mọi thứ đều dồn cho tiền tuyến", "Hình ảnh ngựa già Mai-ca và hai con mèo đói tô đậm sự thiếu thốn, kiệt quệ nơi hậu phương."],
+      [80, "Khi dùng từ đồng nghĩa hoặc trái nghĩa để giải thích nghĩa của một từ, người giải thích cần tuân thủ nguyên tắc nào?", "Từ đồng nghĩa hoặc trái nghĩa dùng để giải thích cần phải phổ biến, dễ hiểu hơn so với từ được giải thích", "Nguyên tắc cốt lõi khi giải thích nghĩa từ là dùng từ quen thuộc, rõ nghĩa hơn từ cần giải thích."],
+      [81, "Nhận xét nào đúng về mối quan hệ giữa con người nhà Nho nhập thế và con người tài tử phóng túng trong “Bài ca ngất ngưỡng”?", "Không đối lập nhau mà hoà quyện thống nhất trong bản lĩnh và nhân cách lớn: làm quan thì tận tụy hết lòng, về hưu thì sống thành thực với cá tính tự do"],
+      [82, "Đoạn thơ sau (trích Truyện Kiều) sử dụng chủ yếu biện pháp tu từ nào: “Buồn trông cửa bể chiều hôm, / Thuyền ai thấp thoáng cánh buồm xa xa. / Buồn trông ngọn nước mới sa, / Hoa trôi man mác biết là về đâu?”", "Lặp cấu trúc (kết hợp điệp ngữ \"Buồn trông\")"],
+      [83, "Trong câu văn “Thế là cãi nhau, hai thằng miền Trung giữa cái nắng miệt mài bên những hạt phù sa sinh nở khởi từ hai chữ ‘quê nhà’ ấy của thi sĩ đất Bắc.” (Trần Tuấn), cụm từ nào thể hiện hiện tượng phá vỡ quy tắc ngôn ngữ thông thường?", "\"cái nắng miệt mài\""],
+      [84, "“Văn tế nghĩa sĩ Cần Giuộc” được viết theo thể loại và lối văn nào?", "Thể văn tế, viết theo thể phú Đường luật, sử dụng lối văn biền ngẫu"],
+      [85, "Hiệu quả nghệ thuật của cách kết hợp từ “cái nắng miệt mài” trong văn bản “Cà Mau quê xứ” là gì?", "Nhân hoá cái nắng như có ý thức, bền bỉ, dai dẳng, đồng thời bộc lộ cái nhìn tinh tế, độc đáo của người viết"],
+      [86, "Hai chữ “tự cư” (ta tự ở vào, tự gánh vác) trong câu thơ “Phong vận kì oan ngã tự cư” thể hiện tâm thế gì của Nguyễn Du?", "Tự đặt mình vào nỗi oan lạ lùng của những người tài hoa phong nhã, đồng cảm sâu sắc với Tiểu Thanh như người cùng hội cùng thuyền"],
+      [87, "Trong hai câu thơ: “Cậy em em có chịu lời, / Ngồi lên cho chị lạy rồi sẽ thưa.”, vì sao Thuý Kiều dùng từ “cậy” và từ “chịu” thay vì “nhờ” và “nhận”?", "\"Cậy\" mang sắc thái tin tưởng, gửi gắm, khẩn thiết; \"chịu\" mang tính nài ép, khiến Thuý Vân khó từ chối"],
+      [88, "Theo sơ đồ trong văn bản “Trí thông minh nhân tạo”, dự báo nào được đặt ở mốc năm 2069?", "Chiếc máy nướng bánh giá 79 đô la vượt qua bài kiểm tra Tu-rinh"],
+      [89, "Tập thơ chữ Hán nào của Nguyễn Du được sáng tác trong thời gian đi sứ Trung Quốc và gồm 132 bài thơ?", "Bắc hành tạp lục"],
+      [90, "Câu chuyện của “Phó Mũi” Lê Hoàng Liêm trong văn bản “Cà Mau quê xứ” phản ánh thực tế gì ở vùng Đất Mũi?", "Cuộc đấu tranh đầy khó khăn, bộn bề để bảo vệ rừng đước và phát triển nghề nuôi tôm sạch bền vững"],
+      [91, "Tác phẩm chữ Nôm nào dưới đây của Nguyễn Du được viết theo thể thơ song thất lục bát?", "Văn tế sống hai cô gái Trường Lưu"],
+      [92, "Sự kiện nào gắn với bước ngoặt tên tuổi của Nguyễn Thị Kiêm khi chuyển sang bút danh Nguyễn Thị Manh Manh để ủng hộ Thơ mới và nữ quyền?", "Sau khi Phan Khôi đăng bài thơ \"Tình già\" trên Phụ nữ Tân văn số 122 (ngày 10/3/1932)"],
+      [93, "Ở vùng thượng nguồn (giữa lòng Trường Sơn), sông Hương được Hoàng Phủ Ngọc Tường ví von độc đáo như thế nào?", "Một bản trường ca của rừng già, một cô gái Di-gan phóng khoáng và man dại"],
+      [94, "Ở phần đầu văn bản “Cộng đồng và cá thể”, An-be Anh-xtanh đã chứng minh cá thể phụ thuộc sâu sắc vào cộng đồng qua những bằng chứng nào?", "Chúng ta ăn thức ăn người khác trồng, mặc quần áo người khác may, sống trong nhà người khác xây; hiểu biết và tư duy đều nhờ ngôn ngữ do cộng đồng tạo ra"],
+      [95, "Vì sao tác giả lại nhấn mạnh Nguyễn Thị Kiêm là “nữ phóng viên chính hiệu” xuất hiện ở tuần báo “Phụ nữ Tân văn” khoảng giữa năm 1931?", "Vì trước đó ở Hà Nội cũng như Sài Gòn, người giữ mục phụ nữ viết bài về phụ nữ đều là \"kí giả có râu\" (nam giới mượn bút danh nữ)"],
+      [96, "Theo văn bản “Trí thông minh nhân tạo”, sự khác nhau giữa “AI mạnh” và “AI yếu” (AI hẹp) là gì?", "\"AI mạnh\" mô tả những cỗ máy có khả năng suy nghĩ thực sự; \"AI yếu\" (AI hẹp) là trí thông minh dùng để bổ sung thay vì vượt lên trí tuệ loài người"],
+      [97, "Trong văn bản “Trí thông minh nhân tạo”, nhà thần kinh học lí thuyết người Mỹ Bin Can-vin (Bill Calvin) nêu quan điểm nào khác với Ray Cơ-đơ-uên?", "Não người phức tạp đến mức máy tính không bao giờ mô phỏng được, hoặc nếu có thì chúng sẽ thừa hưởng cả những điểm yếu và không toàn vẹn về mặt cảm xúc"],
+      [98, "Theo văn bản “Ca nhạc ở Miệt Vườn”, bước chuyển từ đờn ca tài tử sang “ca ra bộ” (hình thức sơ khai của sân khấu cải lương Nam Bộ) lần đầu được tổ chức tại nhà của ai?", "Ông kinh lịch Hườn ở toà án Vĩnh Long"],
+      [99, "Mục đích của việc tác giả đưa ra những ý kiến trái chiều và đặt câu hỏi ở phần cuối văn bản “Trí thông minh nhân tạo” là gì?", "Đảm bảo tính khách quan đa chiều của văn bản thông tin, đồng thời gợi mở để người đọc suy tư về trách nhiệm, lựa chọn của nhân loại trước tương lai công nghệ"],
+      [100, "Khi vừa học xong lớp Một (tháng 5/1941), Din-na Cô-si-ắc đi trại hè đội viên ở đâu trước khi chiến tranh nổ ra?", "Gô-rô-đi-sa (Gorodisha) gần Min-xcơ (Minsk)"],
+      [101, "Theo Hoàng Phủ Ngọc Tường, toàn bộ nền âm nhạc cổ điển Huế đã được sinh thành từ đâu?", "Trên mặt nước của sông Hương, trong một khoang thuyền nào đó giữa tiếng nước rơi bán âm của những mái chèo khuya"],
+      [102, "Nguyễn Đình Chiểu được UNESCO vinh danh là Danh nhân văn hoá của nhân loại vào năm nào?", "Năm 2021"],
+      [103, "Văn bản “Và tôi vẫn muốn mẹ...” được trích từ cuốn sách nào của nhà văn Xvét-la-na A-lếch-xi-ê-vích?", "Những nhân chứng cuối cùng – Solo cho giọng trẻ em"],
+      [104, "Trong các cách giải thích nghĩa của từ, cách giải thích bằng hình thức trực quan thường thực hiện như thế nào?", "Chỉ vào sự vật hay hiện tượng tồn tại trong thực tế vốn được gọi tên bằng từ đó (hoặc dùng tranh, ảnh đại diện)"],
+      [105, "Thái độ của người nông dân Cần Giuộc đối với quân xâm lược thể hiện qua những hình ảnh giàu tính khẩu ngữ, dân dã nào?", "“Ghét thói mọi như nhà nông ghét cỏ”, “muốn tới ăn gan”, “muốn ra cắn cổ”"],
+      [106, "Chùm thơ chữ Hán “Mộng đắc thái liên” (Mơ đi hái sen) của Nguyễn Du được viết theo thể thơ nào và gắn với không gian quen thuộc nào?", "Thể thơ ngũ ngôn (tứ tuyệt), gắn với không gian Hồ Tây"],
+      [107, "Trong đoạn trích “Trao duyên”, lời Thuý Kiều nói ở tám câu thơ: “Bây giờ trâm gãy gương tan... Thôi thôi thiếp đã phụ chàng từ đây!” (câu 749–756) hướng tới đối tượng nào?", "Kim Trọng (độc thoại nội tâm hướng tới người yêu vắng mặt)"],
+      [108, "Trong cước chú văn bản “Bài ca ngất ngưởng”, cách giải thích “Phủ doãn: chức quan đứng đầu tỉnh có kinh đô” sử dụng cách giải thích nghĩa của từ nào?", "Giải thích bằng cách trình bày khái niệm mà từ biểu thị"],
+      [109, "Đoạn trích “Trao duyên” nằm ở phần nào trong cấu trúc cốt truyện Truyện Kiều?", "Gia biến và lưu lạc (phần Chia li)"],
+      [110, "Bài thơ “Độc Tiểu Thanh kí” của Nguyễn Du được viết theo thể thơ nào và nằm trong tập thơ nào?", "Thất ngôn bát cú Đường luật – Thanh Hiên thi tập"],
+      [111, "Trong văn bản “Cà Mau quê xứ”, tác giả gọi những kí ức, hiểu biết cố định có sẵn trong đầu mình về vùng đất Cà Mau qua trang viết của Nguyễn Tuân, Anh Đức, Xuân Diệu là gì?", "Những cái “phai” (file)"],
+      [112, "Nhân vật kể lại kí ức tuổi thơ trong chiến tranh ở văn bản “Và tôi vẫn muốn mẹ...” là ai?", "Din-na Cô-si-ắc (Zina Kosyak)"],
+      [113, "Trong văn bản thực hành đọc “Làm việc cũng là làm người!” (trích “Đúng việc” của Giản Tư Trung), vì sao tác giả cho rằng mình không có khái niệm “cân bằng giữa cuộc sống và công việc”?", "Bởi công việc chính là cuộc sống; “làm việc” chính là “làm người”, “đạo nghề” là cách hiện thực hoá “đạo sống” của mỗi cá nhân"],
+      [114, "Câu mở đầu “Súng giặc đất rền; / Lòng dân trời tỏ.” trong “Văn tế nghĩa sĩ Cần Giuộc” mang ý nghĩa khái quát gì?", "Khẳng định sự đối lập giữa tiếng súng xâm lược hung bạo của giặc với ý chí yêu nước chính nghĩa của nhân dân – lòng dân cũng chính là ý trời"],
+      [115, "Quê cha của Nguyễn Du ở đâu?", "Xã Tiên Điền, tỉnh Hà Tĩnh"],
+      [116, "Câu chuyện huyền thoại trả lời cho nhan đề “Ai đã đặt tên cho dòng sông?” ở phần tóm tắt cuối bài gắn với địa danh nào?", "Làng Thành Trung trồng rau thơm (dân làng nấu nước trăm loài hoa đổ xuống cho nước sông thơm mãi)"],
+      [117, "Cội nguồn ban đầu của phong trào Pa-ra-lim-pích do bác sĩ Lút-vích Gắt-mừn khởi xướng hướng tới đối tượng nào và mục tiêu gì?", "Dành cho các cựu chiến binh, nạn nhân của chiến tranh (đa số bị chấn thương tuỷ sống) với mục tiêu giúp họ hoà nhập cùng cuộc sống bình thường"],
+      [118, "Trong văn bản “Cây diêm cuối cùng”, người lính ở phía đối địch đã hành động như thế nào khi thấy nhân vật “tôi” sắp bật cây diêm cuối cùng bằng đôi tay run rẩy?", "Nhảy vụt đến nắm tay, giật bao diêm, tự tay bật cây diêm cuối cùng châm lửa vào bài thơ của mình để cứu sống cả hai (khiến vết thương của anh vỡ máu và hi sinh)"],
+      [119, "Để nhận diện mô hình tổ chức thông tin theo trật tự nhân quả trong văn bản thông tin, người đọc thường dựa vào những từ ngữ nào?", "Bởi vì, cho nên, vì thế, do đó, nguyên nhân là, kết quả là"],
+      [120, "Ba tập thơ chữ Hán của Nguyễn Du lần lượt là những tập nào?", "Thanh Hiên thi tập, Nam trung tạp ngâm, Bắc hành tạp lục"]
+    ];
+
+    // --- Chuẩn hóa tiếng Việt & thuật toán xếp hạng đa tín hiệu ---
+    function normalizeText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[“”"'`.,!?;:()\[\]{}\/\\\-–—…]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function normalizeDiacritics(str) {
+      return String(str || '')
+        .toLowerCase()
+        .normalize('NFC')
+        .replace(/[“”"'`.,!?;:()\[\]{}\/\\\-–—…]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function extractQuestionNumber(str) {
+      const s = String(str || '').trim();
+      const m1 = s.match(/(?:^|\b)c[âa]u\s*(\d{1,4})\b/i);
+      if (m1) return Number(m1[1]);
+      const m2 = s.match(/^(\d{1,4})(?:\s*[:.)-]|\s*$)/);
+      return m2 ? Number(m2[1]) : null;
+    }
+
+    function extractQuotedPhrases(str) {
+      const matches = [...String(str || '').matchAll(/[“"]([^”"]{4,})[”"]/g)];
+      return matches.map((m) => normalizeText(m[1])).filter(Boolean);
+    }
+
+    function tokenize(str) {
+      const n = normalizeText(str);
+      return n ? n.split(' ').filter(Boolean) : [];
+    }
+
+    function bigrams(str) {
+      const s = normalizeText(str).replace(/\s+/g, '');
+      const set = new Set();
+      for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2));
+      return set;
+    }
+
+    function diceSimilarity(a, b) {
+      const ba = bigrams(a);
+      const bb = bigrams(b);
+      if (!ba.size || !bb.size) return 0;
+      let inter = 0;
+      for (const g of ba) if (bb.has(g)) inter++;
+      return (2 * inter) / (ba.size + bb.size);
+    }
+
+    function levenshtein(a, b) {
+      if (a === b) return 0;
+      if (!a.length) return b.length;
+      if (!b.length) return a.length;
+      const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+      for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[a.length][b.length];
+    }
+
+    function scoreQuestion(query, item) {
+      const qRaw = String(query || '').trim();
+      const qNorm = normalizeText(qRaw);
+      const qDia = normalizeDiacritics(qRaw);
+      const itemNorm = item.questionNorm || normalizeText(item.question);
+      const itemDia = normalizeDiacritics(item.question);
+      if (!qNorm || !itemNorm) return { score: 0, exactNumber: false };
+
+      const qNum = extractQuestionNumber(qRaw);
+      const itemNum = item.questionNumber ?? extractQuestionNumber(item.question);
+      let exactNumber = false;
+      let numAdj = 0;
+
+      if (qNum !== null && itemNum !== null) {
+        if (qNum === itemNum) {
+          exactNumber = true;
+          numAdj += 0.65;
+          // Nếu người dùng chỉ gõ "Câu 114" hoặc "114"
+          if (/^(?:c[âa]u\s*)?\d{1,4}$/i.test(qNorm)) {
+            return { score: 0.99, exactNumber: true };
+          }
+        } else {
+          numAdj -= 0.45;
+        }
+      }
+
+      if (qDia === itemDia) return { score: 1.0, exactNumber: true };
+      if (qNorm === itemNorm) return { score: 0.98, exactNumber: true };
+
+      let base = 0;
+      if (itemNorm.includes(qNorm) || qNorm.includes(itemNorm)) {
+        const ratio = Math.min(qNorm.length, itemNorm.length) / Math.max(qNorm.length, itemNorm.length);
+        base = 0.84 + 0.12 * ratio;
+      } else {
+        const qTokens = new Set(tokenize(qRaw));
+        const iTokens = new Set(tokenize(item.question));
+        let overlap = 0;
+        for (const t of qTokens) {
+          if (iTokens.has(t)) {
+            overlap += 1;
+          } else if (t.length >= 4) {
+            for (const it of iTokens) {
+              if (Math.abs(it.length - t.length) <= 2 && levenshtein(t, it) <= 1) {
+                overlap += 0.8;
+                break;
+              }
+            }
+          }
+        }
+        const jaccard = qTokens.size + iTokens.size - overlap > 0
+          ? overlap / (qTokens.size + iTokens.size - overlap) : 0;
+        const coverage = qTokens.size > 0 ? overlap / qTokens.size : 0;
+        const dice = diceSimilarity(qRaw, item.question);
+        base = 0.42 * coverage + 0.30 * jaccard + 0.28 * dice;
+      }
+
+      // Thưởng trích dẫn khớp trong câu hỏi/đáp án
+      const quotes = extractQuotedPhrases(qRaw);
+      const hay = normalizeText(`${item.question} ${item.answer}`);
+      let quoteBoost = 0;
+      for (const ph of quotes) {
+        if (hay.includes(ph)) quoteBoost += 0.22;
+      }
+
+      const finalScore = Math.max(0, Math.min(1, base + numAdj + Math.min(0.35, quoteBoost)));
+      return { score: finalScore, exactNumber };
+    }
+
+    // --- IndexedDB v2 + Meta Seed Check ---
+    let dbPromise = null;
+    function openDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('questions')) {
+            const qs = db.createObjectStore('questions', { keyPath: 'id', autoIncrement: true });
+            qs.createIndex('subject', 'subject', { unique: false });
+            qs.createIndex('questionNorm', 'questionNorm', { unique: false });
+          }
+          if (!db.objectStoreNames.contains('history')) {
+            const hs = db.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+            hs.createIndex('timestamp', 'timestamp', { unique: false });
+          }
+          if (!db.objectStoreNames.contains('meta')) {
+            db.createObjectStore('meta', { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+
+    async function withStore(storeName, mode, fn) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, mode);
+        const store = tx.objectStore(storeName);
+        const req = fn(store);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function buildSeedRecords() {
+      return SEED_QUESTIONS_RAW.map((row) => {
+        const [num, question, answerText, explanation] = row;
+        const letter = SEED_LETTERS[num - 1] || '';
+        const answer = letter ? `${letter} – ${answerText}` : answerText;
+        const fullQ = `Câu ${num}: ${question}`;
+        return {
+          subject: 'Ngữ Văn',
+          questionNumber: num,
+          question: fullQ,
+          answer,
+          explanation: explanation || '',
+          questionNorm: normalizeText(fullQ)
+        };
+      });
+    }
+
+    async function seedIfOutdatedOrEmpty(force = false) {
+      const meta = await withStore('meta', 'readonly', (s) => s.get('seedVersion')).catch(() => null);
+      const existing = await withStore('questions', 'readonly', (s) => s.getAll());
+      const needsSeed = force || existing.length === 0 || !meta || meta.value !== SEED_VERSION;
+      if (!needsSeed) return false;
+
+      await withStore('questions', 'readwrite', (s) => s.clear());
+      const db = await openDB();
+      const tx = db.transaction(['questions', 'meta'], 'readwrite');
+      const qs = tx.objectStore('questions');
+      for (const rec of buildSeedRecords()) qs.add(rec);
+      tx.objectStore('meta').put({ key: 'seedVersion', value: SEED_VERSION, updatedAt: Date.now() });
+      await new Promise((res, rej) => {
+        tx.oncomplete = res;
+        tx.onerror = () => rej(tx.error);
+      });
+      return true;
+    }
+
+    // --- UI State & Helpers ---
+    let allQuestions = [];
+    let currentBestAnswer = '';
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function customConfirm(message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmMessage').textContent = message;
+        const okBtn = document.getElementById('confirmOkBtn');
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+        const cleanup = (result) => {
+          modal.close();
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+          resolve(result);
+        };
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+        modal.showModal();
+      });
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Đã sao chép đáp án thành công!');
+      } catch (e) {
+        showToast('Không thể sao chép tự động.');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function refreshSubjects() {
+      const subjects = [...new Set(allQuestions.map((q) => q.subject).filter(Boolean))].sort();
+      ['searchSubjectFilter', 'bankSubjectFilter'].forEach((id) => {
+        const sel = document.getElementById(id);
+        const prev = sel.value;
+        const firstLabel = id === 'searchSubjectFilter' ? 'Tất cả môn học' : 'Tất cả môn/chủ đề';
+        sel.innerHTML = `<option value="">${firstLabel}</option>` +
+          subjects.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+        if (subjects.includes(prev)) sel.value = prev;
+      });
+      document.getElementById('dbCountBadge').textContent = `${allQuestions.length} câu hỏi`;
+    }
+
+    async function loadQuestions() {
+      allQuestions = await withStore('questions', 'readonly', (s) => s.getAll());
+      refreshSubjects();
+      renderBankTable();
+    }
+
+    function renderResult(query, matches, elapsedMs) {
+      const container = document.getElementById('resultContainer');
+      const altBox = document.getElementById('alternativesContainer');
+      const badge = document.getElementById('matchScoreBadge');
+      document.getElementById('searchMeta').textContent = query ? `Thời gian: ${elapsedMs.toFixed(1)} ms` : '';
+
+      if (!query.trim()) {
+        badge.classList.add('hidden');
+        altBox.classList.add('hidden');
+        container.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 text-center text-slate-500 dark:text-slate-400';
+        container.innerHTML = 'Nhập câu hỏi ở trên và nhấn <strong>Enter</strong> hoặc <strong>Tìm kiếm</strong> để xem đáp án.';
+        return;
+      }
+
+      if (!matches.length || matches[0].score < 0.25) {
+        badge.classList.add('hidden');
+        altBox.classList.add('hidden');
+        container.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-800/60 shadow-sm p-6 text-center text-amber-700 dark:text-amber-300 fade-in';
+        container.innerHTML = 'Không tìm thấy câu hỏi phù hợp trong ngân hàng dữ liệu. Vui lòng thử lại hoặc thêm câu hỏi mới.';
+        return;
+      }
+
+      const top = matches[0];
+      const highConfidence = top.score >= 0.45 || top.exactNumber;
+      currentBestAnswer = top.item.answer;
+
+      badge.textContent = `Độ tương đồng: ${(top.score * 100).toFixed(1)}% · ${top.item.subject}`;
+      badge.className = highConfidence
+        ? 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+        : 'px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+      badge.classList.remove('hidden');
+
+      container.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-4 fade-in';
+      container.innerHTML = `
+        ${!highConfidence ? `
+          <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs font-medium">
+            Độ trùng khớp chưa cao (&lt;45%). Vui lòng đối chiếu thêm các ứng viên gợi ý bên dưới trước khi sử dụng.
+          </div>
+        ` : ''}
+        <div class="text-sm text-slate-600 dark:text-slate-300">
+          <span class="font-semibold text-slate-900 dark:text-slate-100">Câu hỏi:</span> ${escapeHtml(top.item.question)}
+        </div>
+        <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-base sm:text-lg font-semibold leading-relaxed">
+          ${escapeHtml(top.item.answer)}
+        </div>
+        ${top.item.explanation ? `
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300">
+            <span class="font-semibold">Giải thích:</span> ${escapeHtml(top.item.explanation)}
+          </div>
+        ` : ''}
+        <div class="flex flex-wrap gap-2">
+          <button id="copyAnswerBtn" type="button"
+            class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition cursor-pointer">
+            Sao chép đáp án
+          </button>
+        </div>
+      `;
+
+      document.getElementById('copyAnswerBtn').addEventListener('click', () => copyTextFallback(currentBestAnswer));
+
+      const alts = matches.slice(1, 5).filter((m) => m.score >= 0.18);
+      if (alts.length) {
+        altBox.classList.remove('hidden');
+        altBox.innerHTML = '<div class="text-xs font-semibold text-slate-500 dark:text-slate-400 pt-1">Ứng viên gần đúng khác (bấm để xem):</div>' +
+          alts.map((m) => `
+            <button type="button" data-id="${m.item.id}"
+              class="alt-item w-full text-left p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 transition cursor-pointer space-y-1">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(m.item.question)}</span>
+                <span class="shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800">${(m.score * 100).toFixed(0)}%</span>
+              </div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(m.item.answer)}</div>
+            </button>
+          `).join('');
+        altBox.querySelectorAll('.alt-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            const found = allQuestions.find((q) => String(q.id) === el.dataset.id);
+            if (found) renderResult(found.question, [{ item: found, score: 1, exactNumber: true }], 0.1);
+          });
+        });
+      } else {
+        altBox.classList.add('hidden');
+      }
+    }
+
+    async function performSearch(saveHist = true) {
+      const query = document.getElementById('searchInput').value.trim();
+      const subjectFilter = document.getElementById('searchSubjectFilter').value;
+      const t0 = performance.now();
+
+      const pool = subjectFilter
+        ? allQuestions.filter((q) => q.subject === subjectFilter)
+        : allQuestions;
+
+      const ranked = pool
+        .map((item) => {
+          const r = scoreQuestion(query, item);
+          return { item, score: r.score, exactNumber: r.exactNumber };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      renderResult(query, ranked, performance.now() - t0);
+
+      if (saveHist && query) {
+        await withStore('history', 'readwrite', (s) => s.add({ query, timestamp: Date.now() }));
+        await loadHistory();
+      }
+    }
+
+    function renderBankTable() {
+      const kw = normalizeText(document.getElementById('bankFilterInput').value);
+      const subj = document.getElementById('bankSubjectFilter').value;
+      const tbody = document.getElementById('bankTableBody');
+
+      const rows = allQuestions.filter((q) => {
+        if (subj && q.subject !== subj) return false;
+        if (!kw) return true;
+        return normalizeText(`${q.question} ${q.answer} ${q.subject}`).includes(kw);
+      });
+
+      tbody.innerHTML = rows.map((q) => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+          <td class="px-4 py-3 align-top">
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${escapeHtml(q.subject)}</span>
+          </td>
+          <td class="px-4 py-3 align-top">${escapeHtml(q.question)}</td>
+          <td class="px-4 py-3 align-top font-medium text-emerald-700 dark:text-emerald-300">${escapeHtml(q.answer)}</td>
+          <td class="px-4 py-3 align-top text-right whitespace-nowrap space-x-1">
+            <button data-edit="${q.id}" type="button"
+              class="px-2.5 py-1 rounded-md text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+              Sửa
+            </button>
+            <button data-del="${q.id}" type="button"
+              class="px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">
+              Xóa
+            </button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Không có dữ liệu phù hợp.</td></tr>';
+
+      tbody.querySelectorAll('[data-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => openModal(allQuestions.find((x) => x.id === Number(btn.dataset.edit))));
+      });
+      tbody.querySelectorAll('[data-del]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const ok = await customConfirm('Bạn có chắc muốn xóa câu hỏi này?');
+          if (!ok) return;
+          await withStore('questions', 'readwrite', (s) => s.delete(Number(btn.dataset.del)));
+          showToast('Đã xóa câu hỏi.');
+          await loadQuestions();
+        });
+      });
+    }
+
+    function openModal(item = null) {
+      const modal = document.getElementById('questionModal');
+      document.getElementById('modalTitle').textContent = item ? 'Chỉnh sửa câu hỏi' : 'Thêm câu hỏi mới';
+      document.getElementById('editQuestionId').value = item ? item.id : '';
+      document.getElementById('qSubject').value = item ? item.subject : 'Ngữ Văn';
+      document.getElementById('qText').value = item ? item.question : '';
+      document.getElementById('qAnswer').value = item ? item.answer : '';
+      document.getElementById('qExplanation').value = item ? (item.explanation || '') : '';
+      modal.showModal();
+    }
+
+    async function loadHistory() {
+      const items = await withStore('history', 'readonly', (s) => s.getAll());
+      items.sort((a, b) => b.timestamp - a.timestamp);
+      const ul = document.getElementById('historyList');
+      ul.innerHTML = items.slice(0, 50).map((h) => `
+        <li class="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+          <button type="button" data-q="${escapeHtml(h.query)}" class="history-query text-left flex-1 text-sm hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer truncate">
+            ${escapeHtml(h.query)}
+          </button>
+          <button type="button" data-hdel="${h.id}"
+            class="px-2.5 py-1 rounded-md text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer shrink-0">
+            Xóa
+          </button>
+        </li>
+      `).join('') || '<li class="text-sm text-slate-500 text-center py-4">Chưa có lịch sử tra cứu.</li>';
+
+      ul.querySelectorAll('.history-query').forEach((el) => {
+        el.addEventListener('click', () => {
+          document.getElementById('searchInput').value = el.dataset.q;
+          performSearch(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+      ul.querySelectorAll('[data-hdel]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await withStore('history', 'readwrite', (s) => s.delete(Number(btn.dataset.hdel)));
+          await loadHistory();
+        });
+      });
+    }
+
+    function parsePastedText(raw, defaultSubject) {
+      const blocks = String(raw || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+      const valid = [];
+      const errors = [];
+      blocks.forEach((blk, idx) => {
+        const lines = blk.split('\n').map((l) => l.trim()).filter(Boolean);
+        let q = '', a = '';
+        if (lines.length >= 2) {
+          q = lines[0].replace(/^(câu\s*\d*\s*[:.-]?|question\s*[:.-]?)/i, '').trim();
+          a = lines.slice(1).join(' ').replace(/^(đáp\s*án|answer)\s*[:.-]?/i, '').trim();
+        } else if (blk.includes('|')) {
+          const parts = blk.split('|');
+          q = (parts[0] || '').trim();
+          a = (parts[1] || '').trim();
+        }
+        if (!q || !a) {
+          errors.push(`Khối #${idx + 1}: thiếu câu hỏi hoặc đáp án.`);
+        } else {
+          valid.push({
+            subject: defaultSubject || 'Chung',
+            questionNumber: extractQuestionNumber(q),
+            question: q,
+            answer: a,
+            explanation: '',
+            questionNorm: normalizeText(q)
+          });
+        }
+      });
+      return { valid, errors };
+    }
+
+    async function importRecords(records, errors = []) {
+      if (records.length) {
+        const db = await openDB();
+        const tx = db.transaction('questions', 'readwrite');
+        const store = tx.objectStore('questions');
+        for (const r of records) store.add(r);
+        await new Promise((res, rej) => {
+          tx.oncomplete = res;
+          tx.onerror = () => rej(tx.error);
+        });
+        await loadQuestions();
+        showToast(`Đã nhập thành công ${records.length} câu hỏi!`);
+      }
+      const rep = document.getElementById('importReport');
+      rep.classList.remove('hidden');
+      rep.innerHTML = `
+        <div class="font-semibold text-emerald-700 dark:text-emerald-300">Đã nhập thành công: ${records.length} câu hỏi.</div>
+        ${errors.length ? `<div class="mt-2 text-xs text-rose-600 dark:text-rose-400"><strong>Lỗi/thiếu dữ liệu (${errors.length}):</strong><br>${errors.map(escapeHtml).join('<br>')}</div>` : ''}
+      `;
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const seeded = await seedIfOutdatedOrEmpty(false);
+        await loadQuestions();
+        await loadHistory();
+        if (seeded) showToast('Đã đồng bộ đầy đủ 120 câu Ngữ Văn (v2).');
+      } catch (err) {
+        console.error('Lỗi khởi tạo IndexedDB:', err);
+        showToast('Trình duyệt hạn chế IndexedDB, vui lòng kiểm tra cài đặt.');
+      }
+
+      document.getElementById('searchBtn').addEventListener('click', () => performSearch(true));
+      document.getElementById('searchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          performSearch(true);
+        }
+      });
+      document.getElementById('clearSearchBtn').addEventListener('click', () => {
+        document.getElementById('searchInput').value = '';
+        renderResult('', [], 0);
+      });
+
+      document.querySelectorAll('.quick-sample').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.getElementById('searchInput').value = btn.textContent.trim();
+          performSearch(true);
+        });
+      });
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        document.getElementById('themeToggleBtn').textContent = isDark ? 'Chế độ Sáng' : 'Chế độ Tối';
+      });
+
+      document.getElementById('resetSeedBtn').addEventListener('click', async () => {
+        const ok = await customConfirm('Nạp lại 120 câu Ngữ Văn gốc sẽ ghi đè dữ liệu hiện có trong DB. Tiếp tục?');
+        if (!ok) return;
+        await seedIfOutdatedOrEmpty(true);
+        await loadQuestions();
+        showToast('Đã nạp lại 120 câu Ngữ Văn gốc.');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((t) => {
+            t.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer';
+          });
+          tab.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 transition cursor-pointer';
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+          document.getElementById(`tab-${tab.dataset.tab}`).classList.remove('hidden');
+        });
+      });
+
+      document.getElementById('bankFilterInput').addEventListener('input', renderBankTable);
+      document.getElementById('bankSubjectFilter').addEventListener('change', renderBankTable);
+      document.getElementById('openAddModalBtn').addEventListener('click', () => openModal(null));
+      document.getElementById('cancelModalBtn').addEventListener('click', () => document.getElementById('questionModal').close());
+
+      document.getElementById('questionForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const idVal = document.getElementById('editQuestionId').value;
+        const qText = document.getElementById('qText').value.trim();
+        const rec = {
+          subject: document.getElementById('qSubject').value.trim() || 'Chung',
+          questionNumber: extractQuestionNumber(qText),
+          question: qText,
+          answer: document.getElementById('qAnswer').value.trim(),
+          explanation: document.getElementById('qExplanation').value.trim(),
+          questionNorm: normalizeText(qText)
+        };
+        if (idVal) {
+          rec.id = Number(idVal);
+          await withStore('questions', 'readwrite', (s) => s.put(rec));
+          showToast('Đã cập nhật câu hỏi.');
+        } else {
+          await withStore('questions', 'readwrite', (s) => s.add(rec));
+          showToast('Đã thêm câu hỏi mới.');
+        }
+        document.getElementById('questionModal').close();
+        await loadQuestions();
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(allQuestions, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'smart-question-lookup-120.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã xuất file JSON.');
+      });
+
+      document.getElementById('runPasteImportBtn').addEventListener('click', async () => {
+        const subj = document.getElementById('importSubjectInput').value.trim() || 'Chung';
+        const { valid, errors } = parsePastedText(document.getElementById('pasteImportInput').value, subj);
+        await importRecords(valid, errors);
+      });
+
+      document.getElementById('runFileImportBtn').addEventListener('click', async () => {
+        const file = document.getElementById('fileImportInput').files[0];
+        const subj = document.getElementById('importSubjectInput').value.trim() || 'Chung';
+        if (!file) return showToast('Vui lòng chọn file trước khi nhập.');
+
+        try {
+          const ext = file.name.split('.').pop().toLowerCase();
+          if (ext === 'json') {
+            const data = JSON.parse(await file.text());
+            const valid = [], errors = [];
+            (Array.isArray(data) ? data : []).forEach((row, i) => {
+              if (row.question && row.answer) {
+                valid.push({
+                  subject: row.subject || subj,
+                  questionNumber: extractQuestionNumber(row.question),
+                  question: String(row.question),
+                  answer: String(row.answer),
+                  explanation: String(row.explanation || ''),
+                  questionNorm: normalizeText(row.question)
+                });
+              } else errors.push(`Dòng JSON #${i + 1}: thiếu question/answer.`);
+            });
+            return importRecords(valid, errors);
+          }
+
+          if ((ext === 'xlsx' || ext === 'xls') && window.XLSX) {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: 'array' });
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+            const valid = [], errors = [];
+            rows.forEach((row, i) => {
+              const q = row.question || row.Câu || row['Câu hỏi'];
+              const a = row.answer || row.Đáp || row['Đáp án'];
+              if (q && a) {
+                valid.push({
+                  subject: row.subject || subj,
+                  questionNumber: extractQuestionNumber(q),
+                  question: String(q),
+                  answer: String(a),
+                  explanation: String(row.explanation || ''),
+                  questionNorm: normalizeText(q)
+                });
+              } else errors.push(`Dòng #${i + 1}: thiếu câu hỏi hoặc đáp án.`);
+            });
+            return importRecords(valid, errors);
+          }
+
+          if (ext === 'docx' && window.JSZip) {
+            const zip = await JSZip.loadAsync(await file.arrayBuffer());
+            const xml = await zip.file('word/document.xml').async('string');
+            const doc = new DOMParser().parseFromString(xml, 'application/xml');
+            const text = [...doc.getElementsByTagName('w:t')].map((n) => n.textContent).join(' ');
+            const { valid, errors } = parsePastedText(text.replace(/(Câu\s+\d+:)/g, '\n\n$1'), subj);
+            return importRecords(valid, errors);
+          }
+
+          const text = await file.text();
+          const { valid, errors } = parsePastedText(text, subj);
+          await importRecords(valid, errors);
+        } catch (err) {
+          console.error(err);
+          showToast('Lỗi khi đọc file. Vui lòng kiểm tra định dạng.');
+        }
+      });
+
+      document.getElementById('clearHistoryBtn').addEventListener('click', async () => {
+        const ok = await customConfirm('Xóa toàn bộ lịch sử tìm kiếm?');
+        if (!ok) return;
+        await withStore('history', 'readwrite', (s) => s.clear());
+        await loadHistory();
+        showToast('Đã xóa toàn bộ lịch sử.');
+      });
+    });
+  </script>
+</body>
+</html>
